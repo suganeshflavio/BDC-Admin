@@ -409,7 +409,7 @@ export default function AboutUsManager() {
 
                           <div className="sm:col-span-2">
                             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                              Church Full Address *
+                              Ministry Mission & Overview (Tamil / English) *
                             </label>
                             <textarea
                               rows={2}
