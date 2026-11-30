@@ -110,12 +110,43 @@ export interface NotificationsResponse {
   meta: PaginationMeta;
 }
 
+export interface ChurchBranch {
+  id?: number;
+  name?: string;
+  branch_name?: string;
+  address: string;
+  church_address?: string;
+  city: string;
+  state?: string;
+  postal_code?: string;
+  contact_number?: string;
+  phone?: string;
+  map_url?: string;
+  is_main?: boolean;
+  position?: number;
+  display_name?: string;
+  _destroy?: boolean;
+}
+
+export interface ChurchBranchInput {
+  name?: string;
+  address: string;
+  city: string;
+  state?: string;
+  postal_code?: string;
+  contact_number?: string;
+  map_url?: string;
+  is_main?: boolean;
+  position?: number;
+}
+
 export interface AboutUs {
   id?: number;
   church_name: string;
   ministry_name: string;
   description: string;
   contact_number: string;
+  branches?: ChurchBranch[];
 }
 
 export interface AboutUsInput {
@@ -123,6 +154,8 @@ export interface AboutUsInput {
   ministry_name: string;
   description: string;
   contact_number: string;
+  branches_attributes?: ChurchBranch[];
+  branches?: ChurchBranch[];
 }
 
 export interface ApiError {

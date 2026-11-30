@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/auth-context';
-import { Song, NotificationItem } from '@/lib/types';
+import { Song, NotificationItem, AboutUs } from '@/lib/types';
 import { api } from '@/lib/api';
 import {
   Music,
@@ -14,6 +14,7 @@ import {
   ExternalLink,
   HandHeart,
   MessageSquareQuote,
+  Church,
 } from 'lucide-react';
 import { YoutubeIcon } from '@/components/ui/icons';
 import { NavTab } from '../layout/Sidebar';
@@ -34,17 +35,19 @@ export default function DashboardOverview({
   const [prayerCount, setPrayerCount] = useState<number>(0);
   const [pendingPrayersCount, setPendingPrayersCount] = useState<number>(0);
   const [feedbackQuestionsCount, setFeedbackQuestionsCount] = useState<number>(0);
+  const [aboutUs, setAboutUs] = useState<AboutUs | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function loadDashboardData() {
       setIsLoading(true);
       try {
-        const [songsRes, notifsRes, prayersRes, feedbackRes] = await Promise.all([
+        const [songsRes, notifsRes, prayersRes, feedbackRes, aboutUsRes] = await Promise.all([
           api.adminSongs.list(1).catch(() => ({ songs: [], meta: { current_page: 1, total_pages: 1, total_count: 0 } })),
           api.adminNotifications.list(1).catch(() => ({ notifications: [], meta: { current_page: 1, total_pages: 1, total_count: 0 } })),
           api.adminPrayerRequests.list({ page: 1 }).catch(() => ({ prayer_requests: [], meta: { current_page: 1, total_pages: 1, total_count: 0 } })),
           api.adminFeedback.listQuestions(1).catch(() => ({ feedback_questions: [], meta: { current_page: 1, total_pages: 1, total_count: 0 } })),
+          api.aboutUs.get().catch(() => null),
         ]);
 
         setSongs(songsRes.songs || []);
@@ -54,6 +57,7 @@ export default function DashboardOverview({
         setPendingPrayersCount(prayers.filter((p) => p.status !== 'prayed_for').length);
         const fQuestions = feedbackRes.feedback_questions || [];
         setFeedbackQuestionsCount(feedbackRes.meta?.total_count || fQuestions.length);
+        setAboutUs(aboutUsRes);
       } finally {
         setIsLoading(false);
       }
@@ -76,11 +80,11 @@ export default function DashboardOverview({
               <span>Admin Dashboard</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Bethesda Deliverance Church
+              {aboutUs?.church_name || 'Bethesda Deliverance Church'}
             </h1>
             <p className="text-sm text-sky-100 max-w-xl leading-relaxed">
               Welcome back, <strong className="text-white">{user?.name || 'Administrator'}</strong>.
-              Manage your song lyrics repository, intercession requests, feedback surveys, and service broadcasts.
+              Manage your song lyrics repository, intercession requests, feedback surveys, and service broadcasts across all church branches.
             </p>
           </div>
 
@@ -91,6 +95,13 @@ export default function DashboardOverview({
             >
               <Plus className="w-4 h-4" />
               <span>Add New Song</span>
+            </button>
+            <button
+              onClick={() => onNavigate('about')}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-semibold text-xs sm:text-sm transition-all"
+            >
+              <Church className="w-4 h-4 text-emerald-300" />
+              <span>Church & Branches{aboutUs?.branches?.length ? ` (${aboutUs.branches.length})` : ''}</span>
             </button>
             <button
               onClick={() => onNavigate('prayer_requests')}

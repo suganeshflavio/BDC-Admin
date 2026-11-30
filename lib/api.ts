@@ -8,6 +8,8 @@ import {
   NotificationsResponse,
   AboutUs,
   AboutUsInput,
+  ChurchBranch,
+  ChurchBranchInput,
   RegisterUserInput,
   RegisterUserResponse,
   UsersResponse,
@@ -330,6 +332,28 @@ export const api = {
       request<AboutUs>('/admin/about_us', {
         method: 'PUT',
         body: JSON.stringify({ about_us }),
+      }),
+  },
+  branches: {
+    list: () => request<{ branches: ChurchBranch[] }>('/branches'),
+    get: (id: number) => request<ChurchBranch>(`/branches/${id}`),
+  },
+  adminBranches: {
+    list: () => request<{ branches: ChurchBranch[] }>('/admin/branches'),
+    get: (id: number) => request<ChurchBranch>(`/admin/branches/${id}`),
+    create: (branch: ChurchBranchInput) =>
+      request<ChurchBranch>('/admin/branches', {
+        method: 'POST',
+        body: JSON.stringify({ branch }),
+      }),
+    update: (id: number, branch: Partial<ChurchBranchInput>) =>
+      request<ChurchBranch>(`/admin/branches/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ branch }),
+      }),
+    delete: (id: number) =>
+      request<void>(`/admin/branches/${id}`, {
+        method: 'DELETE',
       }),
   },
   adminAnnouncements: {
