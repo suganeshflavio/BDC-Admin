@@ -36,7 +36,7 @@ export interface RegisterUserResponse {
   user: User;
 }
 
-export type VerseType =  'chorus' | 'stanza' | 'intro' | 'bridge' | 'outro';
+export type VerseType = 'intro' | 'chorus' | 'verse'; // must match SongVerse enum in song_book_api
 
 export interface SongVerse {
   id?: number;
