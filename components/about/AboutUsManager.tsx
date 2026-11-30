@@ -412,7 +412,7 @@ export default function AboutUsManager() {
                               Ministry Mission & Overview (Tamil / English) *
                             </label>
                             <textarea
-                              rows={2}
+                              rows={8}
                               required
                               value={branch.address || ''}
                               onChange={(e) =>
