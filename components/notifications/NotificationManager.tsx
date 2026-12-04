@@ -93,7 +93,7 @@ export default function NotificationManager() {
               Admin / Notifications
             </span>
             <span className="text-xs text-slate-500 font-mono">
-              Total: {meta.total_count || notifications.length} Alerts
+              Total: {meta.total_count ?? notifications.length} Alerts
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
@@ -272,6 +272,7 @@ export default function NotificationManager() {
         onClose={() => setIsEditorOpen(false)}
         notification={editingItem}
         onSaved={(saved) => {
+          const isEditingExisting = Boolean(editingItem);
           setNotifications((prev) => {
             const exists = prev.some((n) => n.id === saved.id);
             if (exists) {
@@ -279,6 +280,12 @@ export default function NotificationManager() {
             }
             return [saved, ...prev];
           });
+          if (!isEditingExisting) {
+            setMeta((prev) => ({
+              ...prev,
+              total_count: prev.total_count + 1,
+            }));
+          }
         }}
       />
 

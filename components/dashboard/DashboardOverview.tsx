@@ -31,7 +31,9 @@ export default function DashboardOverview({
 }: DashboardOverviewProps) {
   const { user } = useAuth();
   const [songs, setSongs] = useState<Song[]>([]);
+  const [songsCount, setSongsCount] = useState<number>(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationsCount, setNotificationsCount] = useState<number>(0);
   const [prayerCount, setPrayerCount] = useState<number>(0);
   const [pendingPrayersCount, setPendingPrayersCount] = useState<number>(0);
   const [feedbackQuestionsCount, setFeedbackQuestionsCount] = useState<number>(0);
@@ -50,13 +52,17 @@ export default function DashboardOverview({
           api.aboutUs.get().catch(() => null),
         ]);
 
-        setSongs(songsRes.songs || []);
-        setNotifications(notifsRes.notifications || []);
+        const songsList = songsRes.songs || [];
+        setSongs(songsList);
+        setSongsCount(songsRes.meta?.total_count ?? songsList.length);
+        const notifsList = notifsRes.notifications || [];
+        setNotifications(notifsList);
+        setNotificationsCount(notifsRes.meta?.total_count ?? notifsList.length);
         const prayers = prayersRes.prayer_requests || [];
-        setPrayerCount(prayersRes.meta?.total_count || prayers.length);
+        setPrayerCount(prayersRes.meta?.total_count ?? prayers.length);
         setPendingPrayersCount(prayers.filter((p) => p.status !== 'prayed_for').length);
         const fQuestions = feedbackRes.feedback_questions || [];
-        setFeedbackQuestionsCount(feedbackRes.meta?.total_count || fQuestions.length);
+        setFeedbackQuestionsCount(feedbackRes.meta?.total_count ?? fQuestions.length);
         setAboutUs(aboutUsRes);
       } finally {
         setIsLoading(false);
@@ -65,8 +71,8 @@ export default function DashboardOverview({
     loadDashboardData();
   }, []);
 
-  const totalSongs = songs.length;
-  const totalNotifs = notifications.length;
+  const totalSongs = songsCount;
+  const totalNotifs = notificationsCount;
 
   return (
     <div className="space-y-6 pb-20 md:pb-8 animate-in fade-in duration-300">

@@ -145,7 +145,7 @@ export default function SongManager({
               Admin / Songs
             </span>
             <span className="text-xs text-slate-500 font-mono">
-              Total: {meta.total_count || songs.length} Songs
+              Total: {meta.total_count ?? songs.length} Songs
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
@@ -377,6 +377,7 @@ export default function SongManager({
         onClose={() => setIsEditorOpen(false)}
         song={editingSong}
         onSaved={(savedSong) => {
+          const isEditingExisting = Boolean(editingSong);
           setSongs((prev) => {
             const exists = prev.some((s) => s.id === savedSong.id);
             if (exists) {
@@ -384,6 +385,12 @@ export default function SongManager({
             }
             return [savedSong, ...prev];
           });
+          if (!isEditingExisting) {
+            setMeta((prev) => ({
+              ...prev,
+              total_count: prev.total_count + 1,
+            }));
+          }
         }}
       />
 
