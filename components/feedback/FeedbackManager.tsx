@@ -228,6 +228,7 @@ export default function FeedbackManager() {
       a.answer_text.toLowerCase().includes(s) ||
       (a.question_text && a.question_text.toLowerCase().includes(s)) ||
       (a.user?.name && a.user.name.toLowerCase().includes(s)) ||
+      (a.submitted_name && a.submitted_name.toLowerCase().includes(s)) ||
       (a.user?.email && a.user.email.toLowerCase().includes(s)) ||
       (a.device_id && a.device_id.toLowerCase().includes(s))
     );
@@ -649,7 +650,13 @@ export default function FeedbackManager() {
           ) : (
             <div className="space-y-3 sm:space-y-4">
               {filteredAnswers.map((ans) => {
-                const submitterName = ans.user?.name || 'Anonymous Guest';
+                // submitted_name is locked server-side to the first name this
+                // device's account used, so it can't be switched per review.
+                const submitterName = ans.submitted_name || ans.user?.name || 'Anonymous Guest';
+                const accountName =
+                  ans.user?.name && ans.user.name !== submitterName && ans.user.name !== 'Guest'
+                    ? ans.user.name
+                    : null;
                 const submitterEmail = ans.user?.email || null;
                 const submitterPhone = ans.user?.phone || null;
 
@@ -693,7 +700,12 @@ export default function FeedbackManager() {
                         </div>
                         <div>
                           <span className="font-semibold text-slate-900">{submitterName}</span>
-                          {submitterEmail && (
+                          {accountName && (
+                            <span className="text-slate-400 text-[11px] ml-1.5">
+                              (account: {accountName})
+                            </span>
+                          )}
+                          {submitterEmail && !submitterEmail.endsWith('@device.local') && (
                             <span className="text-slate-400 text-[11px] ml-1.5">
                               ({submitterEmail})
                             </span>
@@ -715,7 +727,16 @@ export default function FeedbackManager() {
                         {ans.device_id && (
                           <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-[10px] text-slate-600 font-mono">
                             <Smartphone className="w-3 h-3 text-slate-400" />
-                            <span>Device: {ans.device_id.slice(0, 10)}...</span>
+                            <button
+                              onClick={() => {
+                                setDeviceIdFilter(ans.device_id);
+                                setAnswersPage(1);
+                              }}
+                              className="hover:text-sky-700 hover:underline"
+                              title="Show every feedback from this device"
+                            >
+                              Device: {ans.device_id.slice(0, 10)}...
+                            </button>
                             <button
                               onClick={() => handleCopy(ans.device_id, `ans-dev-${ans.id}`)}
                               className="p-0.5 text-slate-400 hover:text-slate-700 ml-0.5"
