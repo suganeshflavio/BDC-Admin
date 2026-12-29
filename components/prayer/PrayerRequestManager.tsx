@@ -377,11 +377,57 @@ export default function PrayerRequestManager() {
         </div>
       </div>
 
-      {/* Main Content List */}
+      {/* Main Content Table */}
       {isLoading ? (
-        <div className="glass-panel p-12 rounded-3xl text-center space-y-4">
-          <RefreshCw className="w-8 h-8 text-sky-500 animate-spin mx-auto" />
-          <p className="text-sm font-medium text-slate-500">Loading prayer requests...</p>
+        <div className="glass-panel rounded-2xl border border-sky-100 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-sky-100 bg-sky-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4">Requester</th>
+                  <th className="py-3 px-4">Prayer Need</th>
+                  <th className="py-3 px-4">Location</th>
+                  <th className="py-3 px-4">Contact</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Submitted</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[1, 2, 3, 4, 5].map((idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-slate-100 shrink-0" />
+                        <div className="space-y-1.5">
+                          <div className="h-3.5 bg-slate-100 rounded w-24" />
+                          <div className="h-2.5 bg-slate-100 rounded w-16" />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-48" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-5 bg-slate-100 rounded-md w-16" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-24" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-5 bg-slate-100 rounded-full w-20" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-24" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-7 bg-slate-100 rounded-xl w-32 ml-auto" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : filteredRequests.length === 0 ? (
         <div className="glass-panel p-12 rounded-3xl text-center space-y-3 bg-white/70 border border-dashed border-slate-300">
@@ -396,236 +442,248 @@ export default function PrayerRequestManager() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3 sm:space-y-4">
-          {filteredRequests.map((req) => {
-            const isPrayed = req.status === 'prayed_for';
-            const isThisAudioPlaying = activeAudioUrl === req.voice_note_url && isPlaying;
-            const displayName = req.name || req.user?.name || 'Anonymous';
-            const displayPhone = req.mobile || req.user?.phone || null;
-            const displayLocation = req.location || 'Unknown';
+        <div className="glass-panel rounded-2xl border border-sky-100 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-sky-100 bg-sky-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4 whitespace-nowrap">Requester</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[220px]">Prayer Need</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Location</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Contact</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Submitted</th>
+                  <th className="py-3 px-4 whitespace-nowrap text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm bg-white/85">
+                {filteredRequests.map((req) => {
+                  const isPrayed = req.status === 'prayed_for';
+                  const isThisAudioPlaying = activeAudioUrl === req.voice_note_url && isPlaying;
+                  const displayName = req.name || req.user?.name || 'Anonymous';
+                  const displayPhone = req.mobile || req.user?.phone || null;
+                  const displayLocation = req.location || 'Unknown';
+                  const createdDate = req.created_at ? new Date(req.created_at) : null;
 
-            return (
-              <div
-                key={req.id}
-                className={`glass-panel p-4 sm:p-5 rounded-2xl border transition-all duration-200 group ${
-                  isPrayed
-                    ? 'border-emerald-200/80 bg-white/90 hover:border-emerald-300'
-                    : 'border-amber-200/80 bg-white/95 hover:border-amber-300 shadow-sm'
-                }`}
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  {/* Left Column: Requester & Description */}
-                  <div className="flex-1 min-w-0 space-y-2.5">
-                    {/* Header info row */}
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      {/* Requester Avatar & Name */}
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs text-white shadow-sm ${
-                            isPrayed
-                              ? 'bg-gradient-to-tr from-emerald-500 to-teal-400'
-                              : 'bg-gradient-to-tr from-sky-500 to-blue-600'
-                          }`}
-                        >
-                          {displayName.charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900 leading-tight">
-                            {displayName}
+                  return (
+                    <tr
+                      key={req.id}
+                      className={`transition-colors group ${
+                        isPrayed
+                          ? 'hover:bg-emerald-50/35'
+                          : 'bg-amber-50/15 hover:bg-sky-50/50'
+                      }`}
+                    >
+                      {/* Requester */}
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs text-white shadow-sm shrink-0 ${
+                              isPrayed
+                                ? 'bg-gradient-to-tr from-emerald-500 to-teal-400'
+                                : 'bg-gradient-to-tr from-sky-500 to-blue-600'
+                            }`}
+                          >
+                            {displayName.charAt(0).toUpperCase()}
                           </div>
-                          {req.user && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 font-medium">
-                              <ShieldCheck className="w-3 h-3 text-sky-500" />
-                              Registered Member
-                            </span>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 leading-tight group-hover:text-sky-700 transition-colors">
+                              {displayName}
+                            </div>
+                            {req.user && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-sky-700 font-medium mt-0.5">
+                                <ShieldCheck className="w-3 h-3 text-sky-500" />
+                                Registered Member
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Prayer Need & Voice Note */}
+                      <td className="py-3.5 px-4 max-w-xs align-top">
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => setDetailItem(req)}
+                            className="text-left w-full text-slate-800 hover:text-sky-700 text-xs sm:text-[13px] leading-relaxed line-clamp-2 whitespace-pre-wrap transition-colors cursor-pointer"
+                            title="View full prayer request"
+                          >
+                            {req.description || (
+                              <span className="italic text-slate-400">
+                                No text description provided.
+                              </span>
+                            )}
+                          </button>
+
+                          {req.voice_note_url && (
+                            <div className="inline-flex items-center gap-1.5 p-1 rounded-lg bg-indigo-50 border border-indigo-100">
+                              <button
+                                type="button"
+                                onClick={() => toggleAudio(req.voice_note_url!)}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-all shadow-xs cursor-pointer ${
+                                  isThisAudioPlaying
+                                    ? 'bg-rose-500 text-white animate-pulse'
+                                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                }`}
+                              >
+                                {isThisAudioPlaying ? (
+                                  <>
+                                    <Pause className="w-3 h-3" />
+                                    <span>Pause</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="w-3 h-3" />
+                                    <span>Play Audio</span>
+                                  </>
+                                )}
+                              </button>
+                              <a
+                                href={req.voice_note_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1 text-indigo-600 hover:text-indigo-800 rounded-md hover:bg-indigo-100 transition-colors"
+                                title="Open audio in new tab"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
                           )}
                         </div>
-                      </div>
+                      </td>
 
-                      {/* Status Badge */}
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                          isPrayed
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                            : 'bg-amber-100 text-amber-800 border border-amber-200'
-                        }`}
-                      >
-                        {isPrayed ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Prayed For</span>
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Pending</span>
-                          </>
-                        )}
-                      </span>
-
-                      {/* location */}
-                      {displayLocation && (
-                        <span className="text-xs bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70 text-slate-600">
+                      {/* Location */}
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        <span className="inline-block text-xs bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70 text-slate-600">
                           {displayLocation}
                         </span>
-                      )}
+                      </td>
 
                       {/* Contact Phone */}
-                      {displayPhone && (
-                        <div className="flex items-center gap-1 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70">
-                          <Phone className="w-3 h-3 text-slate-400" />
-                          <a
-                            href={`tel:${displayPhone}`}
-                            className="font-mono text-slate-800 hover:text-sky-600 font-semibold"
-                          >
-                            {displayPhone}
-                          </a>
-                          <button
-                            onClick={() => handleCopy(displayPhone, `phone-${req.id}`)}
-                            title="Copy Phone"
-                            className="p-0.5 text-slate-400 hover:text-slate-600 ml-0.5"
-                          >
-                            {copiedId === `phone-${req.id}` ? (
-                              <Check className="w-3 h-3 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                          </button>
-                        </div>
-                      )}
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        {displayPhone ? (
+                          <div className="inline-flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            <a
+                              href={`tel:${displayPhone}`}
+                              className="font-mono text-slate-800 hover:text-sky-600 font-semibold"
+                            >
+                              {displayPhone}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(displayPhone, `phone-${req.id}`)}
+                              title="Copy Phone"
+                              className="p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              {copiedId === `phone-${req.id}` ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
 
-                      {/* Date & Time */}
-                      {req.created_at && (
-                        <div className="flex items-center gap-1 text-[11px] text-slate-400 font-mono ml-auto lg:ml-0">
-                          <Calendar className="w-3 h-3" />
-                          <span>{new Date(req.created_at).toLocaleString()}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Prayer Description */}
-                    <div className="text-slate-800 text-sm leading-relaxed font-normal bg-slate-50/60 p-3 rounded-xl border border-slate-100 whitespace-pre-wrap">
-                      {req.description || <span className="italic text-slate-400">No text description provided.</span>}
-                    </div>
-
-                    {/* Device & User Footer Badges */}
-                    {/* <div className="flex flex-wrap items-center gap-2 pt-1">
-                      {req.device_id && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100/90 text-[10px] text-slate-600 font-mono">
-                          <Smartphone className="w-3 h-3 text-slate-400" />
-                          <span>Device: {req.device_id.slice(0, 12)}...</span>
-                          <button
-                            onClick={() => handleCopy(req.device_id!, `dev-${req.id}`)}
-                            className="p-0.5 text-slate-400 hover:text-slate-700"
-                            title="Copy full device ID"
-                          >
-                            {copiedId === `dev-${req.id}` ? (
-                              <Check className="w-2.5 h-2.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-2.5 h-2.5" />
-                            )}
-                          </button>
-                        </div>
-                      )}
-
-                      {req.user?.email && (
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-[10px] text-sky-700">
-                          <User className="w-3 h-3 text-sky-500" />
-                          <span>{req.user.email}</span>
-                        </div>
-                      )}
-                    </div> */}
-                  </div>
-
-                  {/* Right Column: Audio & Actions */}
-                  <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between lg:justify-center gap-2.5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                    {/* Voice Note Player Pill */}
-                    {req.voice_note_url ? (
-                      <div className="flex items-center gap-2 p-1.5 rounded-xl bg-indigo-50 border border-indigo-100">
-                        <button
-                          onClick={() => toggleAudio(req.voice_note_url!)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-sm ${
-                            isThisAudioPlaying
-                              ? 'bg-rose-500 text-white animate-pulse'
-                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      {/* Status */}
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                            isPrayed
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              : 'bg-amber-100 text-amber-800 border border-amber-200'
                           }`}
                         >
-                          {isThisAudioPlaying ? (
+                          {isPrayed ? (
                             <>
-                              <Pause className="w-3.5 h-3.5" />
-                              <span>Pause</span>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Prayed For</span>
                             </>
                           ) : (
                             <>
-                              <Play className="w-3.5 h-3.5" />
-                              <span>Play Audio</span>
+                              <Clock className="w-3.5 h-3.5 text-amber-600" />
+                              <span>Pending</span>
                             </>
                           )}
-                        </button>
-                        <a
-                          href={req.voice_note_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1.5 text-indigo-600 hover:text-indigo-800 rounded-lg hover:bg-indigo-100 transition-colors"
-                          title="Open audio in new tab"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
-                    ) : null}
+                        </span>
+                      </td>
 
-                    {/* Action Buttons */}
-                    <div className="flex items-center gap-2">
-                      {/* Mark Status Button */}
-                      <button
-                        onClick={() =>
-                          handleStatusChange(req, isPrayed ? 'pending' : 'prayed_for')
-                        }
-                        disabled={isUpdatingId === req.id}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer ${
-                          isPrayed
-                            ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
-                        }`}
-                      >
-                        {isUpdatingId === req.id ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : isPrayed ? (
-                          <>
-                            <Clock className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Reopen</span>
-                          </>
+                      {/* Submitted */}
+                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                        {createdDate ? (
+                          <div className="text-[11px] font-mono text-slate-500 leading-snug">
+                            <div className="flex items-center gap-1 text-slate-700">
+                              <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>{createdDate.toLocaleDateString()}</span>
+                            </div>
+                            <div className="text-slate-400 pl-4">
+                              {createdDate.toLocaleTimeString()}
+                            </div>
+                          </div>
                         ) : (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Mark Prayed</span>
-                          </>
+                          <span className="text-xs text-slate-400">—</span>
                         )}
-                      </button>
+                      </td>
 
-                      {/* Detail Modal Button */}
-                      <button
-                        onClick={() => setDetailItem(req)}
-                        className="p-2 rounded-xl text-slate-500 hover:text-sky-600 hover:bg-sky-50 border border-slate-200/70 transition-colors"
-                        title="View details"
-                      >
-                        <Info className="w-4 h-4" />
-                      </button>
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right align-top">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleStatusChange(req, isPrayed ? 'pending' : 'prayed_for')
+                            }
+                            disabled={isUpdatingId === req.id}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 ${
+                              isPrayed
+                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
+                            }`}
+                          >
+                            {isUpdatingId === req.id ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : isPrayed ? (
+                              <>
+                                <Clock className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Reopen</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Mark Prayed</span>
+                              </>
+                            )}
+                          </button>
 
-                      {/* Delete Button */}
-                      <button
-                        onClick={() => setDeletingItem(req)}
-                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/70 transition-colors"
-                        title="Delete prayer request"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                          <button
+                            type="button"
+                            onClick={() => setDetailItem(req)}
+                            className="p-2 rounded-xl text-slate-500 hover:text-sky-600 hover:bg-sky-50 border border-slate-200/70 transition-colors cursor-pointer"
+                            title="View details"
+                          >
+                            <Info className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setDeletingItem(req)}
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/70 transition-colors cursor-pointer"
+                            title="Delete prayer request"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

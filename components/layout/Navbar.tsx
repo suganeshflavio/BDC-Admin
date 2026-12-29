@@ -40,7 +40,7 @@ export default function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full border-b border-sky-100/90 bg-white/85 backdrop-blur-xl shadow-sm">
+      <header className="sticky top-0 z-30 shrink-0 w-full border-b border-sky-100/90 bg-white/85 backdrop-blur-xl shadow-sm">
         <div className="flex h-16 items-center justify-between px-3 sm:px-6">
           {/* Left: Brand Icon & Title (clickable to return to Dashboard) */}
           <button

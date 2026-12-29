@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { User, PaginationMeta } from '@/lib/types';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { User } from '@/lib/types';
 import { api, ApiError } from '@/lib/api';
 import AddUserModal from './AddUserModal';
 import {
@@ -21,44 +21,83 @@ import {
   ChevronRight,
   CheckCircle2,
   XCircle,
+  Filter,
 } from 'lucide-react';
 import { useToast } from '@/context/toast-context';
+
+const USERS_PER_PAGE = 15;
+const MAX_AUTO_FETCH_PAGES = 50;
+const FETCH_BATCH_SIZE = 5;
+const GUEST_NAME_PATTERN = /^guest(\s+user|\s*[-_#]?\s*\d+)?$/i;
+
+function isGuestUser(user: User): boolean {
+  const name = (user.name || '').trim();
+  if (!name) return true;
+  if (GUEST_NAME_PATTERN.test(name)) return true;
+  if (name.toLowerCase() === 'anonymous') return true;
+  if (user.role?.toLowerCase() === 'guest') return true;
+  return false;
+}
 
 export default function UserManager() {
   const { successToast, errorToast } = useToast();
 
   const [users, setUsers] = useState<User[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({
-    current_page: 1,
-    total_pages: 1,
-    total_count: 0,
-  });
+  const [totalServerCount, setTotalServerCount] = useState<number>(0);
+  const [isTruncated, setIsTruncated] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'user'>('all');
+  const [nonGuestOnly, setNonGuestOnly] = useState<boolean>(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
-  // Fetch users from live API (GET /auth/register?page=...)
-  const fetchUsers = useCallback(async (page = 1) => {
+  // Fetch all user pages from live API so filtering non-guest users never hides results on later pages
+  const fetchUsers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await api.adminUsers.list(page);
-      setUsers(res.users || []);
-      if (res.meta) {
-        setMeta(res.meta);
-        setCurrentPage(res.meta.current_page || page);
-      } else {
-        setMeta({
-          current_page: page,
-          total_pages: 1,
-          total_count: res.users?.length || 0,
-        });
+      const firstRes = await api.adminUsers.list(1);
+      const collected: User[] = [...(firstRes.users || [])];
+      const serverTotalPages = firstRes.meta?.total_pages || 1;
+      const pagesToFetch = Math.min(serverTotalPages, MAX_AUTO_FETCH_PAGES);
+
+      setIsTruncated(serverTotalPages > MAX_AUTO_FETCH_PAGES);
+
+      if (pagesToFetch > 1) {
+        const remainingPages: number[] = [];
+        for (let p = 2; p <= pagesToFetch; p++) {
+          remainingPages.push(p);
+        }
+
+        for (let i = 0; i < remainingPages.length; i += FETCH_BATCH_SIZE) {
+          const batch = remainingPages.slice(i, i + FETCH_BATCH_SIZE);
+          const results = await Promise.all(batch.map((p) => api.adminUsers.list(p)));
+          for (const res of results) {
+            if (res.users?.length) {
+              collected.push(...res.users);
+            }
+          }
+        }
       }
+
+      // Deduplicate by ID while preserving API ordering
+      const seen = new Set<string | number>();
+      const uniqueUsers: User[] = [];
+      for (let i = 0; i < collected.length; i++) {
+        const u = collected[i];
+        const key = u.id ?? `${u.email}-${i}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueUsers.push(u);
+        }
+      }
+
+      setUsers(uniqueUsers);
+      setTotalServerCount(firstRes.meta?.total_count || uniqueUsers.length);
     } catch (err: unknown) {
       console.error('Failed to fetch users:', err);
       let msg = 'Failed to load users from server.';
@@ -75,12 +114,12 @@ export default function UserManager() {
   }, [errorToast]);
 
   useEffect(() => {
-    fetchUsers(1);
+    fetchUsers();
   }, [fetchUsers]);
 
-  const handleUserCreated = (newUser: User) => {
+  const handleUserCreated = () => {
     // Refresh list from live API to display newly registered user
-    fetchUsers(currentPage);
+    fetchUsers();
   };
 
   const handleCopy = (text: string, id: string) => {
@@ -90,20 +129,33 @@ export default function UserManager() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  // Client-side filtering across current page
-  const filteredUsers = users.filter((u) => {
-    if (roleFilter !== 'all') {
-      if (u.role?.toLowerCase() !== roleFilter) return false;
-    }
+  const guestCount = useMemo(() => users.filter(isGuestUser).length, [users]);
+  const nonGuestCount = users.length - guestCount;
+
+  // Filter users across all fetched pages
+  const filteredUsers = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      u.name?.toLowerCase().includes(q) ||
-      u.email?.toLowerCase().includes(q) ||
-      u.phone?.toLowerCase().includes(q) ||
-      String(u.id).includes(q)
-    );
-  });
+    return users.filter((u) => {
+      if (nonGuestOnly && isGuestUser(u)) return false;
+      if (roleFilter !== 'all' && u.role?.toLowerCase() !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        u.name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
+        u.phone?.toLowerCase().includes(q) ||
+        String(u.id).includes(q)
+      );
+    });
+  }, [users, nonGuestOnly, roleFilter, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / USERS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * USERS_PER_PAGE;
+  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + USERS_PER_PAGE);
+  const showingFrom = filteredUsers.length === 0 ? 0 : startIndex + 1;
+  const showingTo = Math.min(startIndex + USERS_PER_PAGE, filteredUsers.length);
+
+  const displayedAccountCount = nonGuestOnly ? nonGuestCount : totalServerCount || users.length;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-in fade-in duration-300">
@@ -117,16 +169,18 @@ export default function UserManager() {
               <Users className="w-6 h-6 text-white" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                   User Management
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-lime-400 text-slate-950">
-                  {meta.total_count || users.length} {meta.total_count === 1 ? 'Account' : 'Accounts'}
+                  {displayedAccountCount} {displayedAccountCount === 1 ? 'Account' : 'Accounts'}
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-sky-100 mt-1">
-                Register and manage admin and member accounts
+                {nonGuestOnly
+                  ? `Showing non-guest accounts${guestCount > 0 ? ` (${guestCount} guest accounts filtered out)` : ''}`
+                  : 'Register and manage admin and member accounts'}
               </p>
             </div>
           </div>
@@ -134,7 +188,7 @@ export default function UserManager() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => fetchUsers(currentPage)}
+              onClick={() => fetchUsers()}
               disabled={isLoading}
               className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-colors disabled:opacity-50 backdrop-blur-md"
               title="Refresh users list"
@@ -162,7 +216,7 @@ export default function UserManager() {
           </div>
           <button
             type="button"
-            onClick={() => fetchUsers(currentPage)}
+            onClick={() => fetchUsers()}
             className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shrink-0 transition-colors"
           >
             Retry
@@ -170,8 +224,19 @@ export default function UserManager() {
         </div>
       )}
 
-      {/* Controls Bar: Search & Role Filters */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      {/* Truncation Notice */}
+      {isTruncated && !error && (
+        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2.5 shadow-sm">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>
+            Loaded the first {MAX_AUTO_FETCH_PAGES} pages ({users.length} of {totalServerCount} total
+            records).
+          </span>
+        </div>
+      )}
+
+      {/* Controls Bar: Search, Guest Filter & Role Filters */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
             <Search className="w-4 h-4" />
@@ -179,51 +244,108 @@ export default function UserManager() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search by name, email, phone, or ID..."
             className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 text-xs sm:text-sm transition-all shadow-sm"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
-          {(['all', 'admin', 'user'] as const).map((role) => (
-            <button
-              key={role}
-              type="button"
-              onClick={() => setRoleFilter(role)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all ${
-                roleFilter === role
-                  ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              {role === 'all' ? 'All Roles' : `${role}s`}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setNonGuestOnly((prev) => !prev);
+              setCurrentPage(1);
+            }}
+            aria-pressed={nonGuestOnly}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all shadow-sm cursor-pointer ${
+              nonGuestOnly
+                ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span>{nonGuestOnly ? 'Non-Guest Only' : 'All incl. Guests'}</span>
+            {guestCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  nonGuestOnly ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {nonGuestOnly ? `${guestCount} hidden` : `${guestCount} guests`}
+              </span>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
+            {(['all', 'admin', 'user'] as const).map((role) => (
+              <button
+                key={role}
+                type="button"
+                onClick={() => {
+                  setRoleFilter(role);
+                  setCurrentPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
+                  roleFilter === role
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                {role === 'all' ? 'All Roles' : `${role}s`}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Loading State */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3, 4, 5, 6].map((idx) => (
-            <div
-              key={idx}
-              className="p-5 rounded-2xl border border-sky-100 bg-white space-y-4 animate-pulse shadow-sm"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100" />
-                <div className="space-y-1.5 flex-1">
-                  <div className="h-3.5 bg-slate-100 rounded w-28" />
-                  <div className="h-2.5 bg-slate-100 rounded w-16" />
-                </div>
-              </div>
-              <div className="space-y-2 pt-2">
-                <div className="h-7 bg-slate-50 rounded-xl" />
-                <div className="h-7 bg-slate-50 rounded-xl" />
-              </div>
-            </div>
-          ))}
+        <div className="glass-panel rounded-2xl border border-sky-100 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-sky-100 bg-sky-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4 w-20">ID</th>
+                  <th className="py-3 px-4">User</th>
+                  <th className="py-3 px-4">Role</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Phone</th>
+                  <th className="py-3 px-4 text-right">Joined</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[1, 2, 3, 4, 5, 6].map((idx) => (
+                  <tr key={idx} className="animate-pulse">
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-10" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-slate-100 shrink-0" />
+                        <div className="h-3.5 bg-slate-100 rounded w-32" />
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-5 bg-slate-100 rounded-md w-14" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-5 bg-slate-100 rounded-md w-16" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-28" />
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="h-3.5 bg-slate-100 rounded w-20 ml-auto" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : filteredUsers.length === 0 ? (
         <div className="p-12 text-center rounded-2xl border border-dashed border-sky-200 bg-white shadow-sm">
@@ -232,8 +354,8 @@ export default function UserManager() {
           </div>
           <h3 className="text-base font-semibold text-slate-900">No Users Found</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            {searchQuery || roleFilter !== 'all'
-              ? 'No user accounts match your active search filters.'
+            {searchQuery || roleFilter !== 'all' || (nonGuestOnly && guestCount > 0)
+              ? 'No user accounts match your active filters.'
               : 'No users have been returned from the server.'}
           </p>
           <button
@@ -246,169 +368,181 @@ export default function UserManager() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredUsers.map((user) => {
-            const initial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
-            const isAdmin = user.role?.toLowerCase() === 'admin';
-            const isActive = user.active !== false;
+        <div className="glass-panel rounded-2xl border border-sky-100 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-sky-100 bg-sky-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="py-3 px-4 whitespace-nowrap w-20">ID</th>
+                  <th className="py-3 px-4 whitespace-nowrap">User</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Role</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Phone</th>
+                  <th className="py-3 px-4 whitespace-nowrap text-right">Joined</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs sm:text-sm bg-white/80">
+                {paginatedUsers.map((user) => {
+                  const initial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+                  const isAdmin = user.role?.toLowerCase() === 'admin';
+                  const isActive = user.active !== false;
 
-            return (
-              <div
-                key={user.id || user.email}
-                className="p-5 rounded-2xl border border-sky-100 bg-white hover:border-sky-300 hover:shadow-md transition-all group flex flex-col justify-between space-y-4 shadow-sm"
-              >
-                <div>
-                  {/* Top Card Row */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0 ${
-                          isAdmin
-                            ? 'bg-gradient-to-br from-sky-500 to-blue-600'
-                            : 'bg-gradient-to-br from-lime-500 to-emerald-600'
-                        }`}
-                      >
-                        {initial}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-slate-900 truncate group-hover:text-sky-600 transition-colors flex items-center gap-1.5">
-                          <span>{user.name}</span>
-                          {isAdmin && (
-                            <ShieldCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          )}
-                        </h4>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span
-                            className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-md border ${
+                  return (
+                    <tr
+                      key={user.id || user.email}
+                      className="hover:bg-sky-50/50 transition-colors group"
+                    >
+                      {/* ID */}
+                      <td className="py-3.5 px-4 font-mono text-xs text-slate-500 whitespace-nowrap">
+                        #{user.id}
+                      </td>
+
+                      {/* User Avatar & Name */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0 ${
                               isAdmin
-                                ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                                ? 'bg-gradient-to-br from-sky-500 to-blue-600'
+                                : 'bg-gradient-to-br from-lime-500 to-emerald-600'
                             }`}
                           >
-                            {user.role || 'user'}
-                          </span>
-                          <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 border ${
-                              isActive
-                                ? 'bg-lime-50 text-lime-800 border-lime-200'
-                                : 'bg-rose-50 text-rose-800 border-rose-200'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isActive ? 'bg-lime-500' : 'bg-rose-500'
-                              }`}
-                            />
-                            <span>{isActive ? 'Active' : 'Inactive'}</span>
+                            {initial}
+                          </div>
+                          <span className="font-bold text-slate-900 group-hover:text-sky-600 transition-colors flex items-center gap-1.5">
+                            <span>{user.name}</span>
+                            {isAdmin && (
+                              <ShieldCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                            )}
                           </span>
                         </div>
-                      </div>
-                    </div>
+                      </td>
 
-                    <span className="text-[10px] font-mono text-slate-400">
-                      #{user.id}
-                    </span>
-                  </div>
-
-                  {/* User Contact Details */}
-                  <div className="mt-4 space-y-2 text-xs">
-                    {/* Email */}
-                    {/* <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="text-slate-700 truncate">{user.email}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(user.email, `email-${user.id}`)}
-                        className="p-1 text-slate-400 hover:text-slate-700 transition-colors"
-                        title="Copy email"
-                      >
-                        {copiedField === `email-${user.id}` ? (
-                          <Check className="w-3.5 h-3.5 text-lime-600" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div> */}
-
-                    {/* Phone */}
-                    {user.phone && (
-                      <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-100">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="text-slate-700 font-mono text-[11px] truncate">
-                            {user.phone}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(user.phone, `phone-${user.id}`)}
-                          className="p-1 text-slate-400 hover:text-slate-700 transition-colors"
-                          title="Copy phone"
+                      {/* Role */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-md border ${
+                            isAdmin
+                              ? 'bg-sky-50 text-sky-700 border-sky-200'
+                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
                         >
-                          {copiedField === `phone-${user.id}` ? (
-                            <Check className="w-3.5 h-3.5 text-lime-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                          {user.role || 'user'}
+                        </span>
+                      </td>
 
-                {/* Card Footer: Timestamp */}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3 h-3 text-slate-400" />
-                    <span>
-                      {user.created_at
-                        ? new Date(user.created_at).toLocaleDateString(undefined, {
-                            year: 'numeric',
-                            month: 'short',
-                            day: 'numeric',
-                          })
-                        : 'Registered'}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    ID #{user.id}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+                      {/* Status */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-md border ${
+                            isActive
+                              ? 'bg-lime-50 text-lime-800 border-lime-200'
+                              : 'bg-rose-50 text-rose-800 border-rose-200'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isActive ? 'bg-lime-500' : 'bg-rose-500'
+                            }`}
+                          />
+                          <span>{isActive ? 'Active' : 'Inactive'}</span>
+                        </span>
+                      </td>
+
+                      {/* Phone */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {user.phone ? (
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70">
+                            <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                            <a
+                              href={`tel:${user.phone}`}
+                              className="text-slate-700 hover:text-sky-600 font-mono text-xs font-medium"
+                            >
+                              {user.phone}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(user.phone, `phone-${user.id}`)}
+                              className="p-0.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                              title="Copy phone"
+                            >
+                              {copiedField === `phone-${user.id}` ? (
+                                <Check className="w-3.5 h-3.5 text-lime-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      {/* Joined Date */}
+                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5 text-xs text-slate-500">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>
+                            {user.created_at
+                              ? new Date(user.created_at).toLocaleDateString(undefined, {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                })
+                              : 'Registered'}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* Pagination Controls */}
-      {meta.total_pages > 1 && (
-        <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+      {!isLoading && filteredUsers.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-200">
           <p className="text-xs text-slate-500">
-            Page <span className="text-slate-900 font-semibold">{meta.current_page}</span> of{' '}
-            <span className="text-slate-900 font-semibold">{meta.total_pages}</span> ({meta.total_count} total users)
+            Showing{' '}
+            <span className="text-slate-900 font-semibold">
+              {showingFrom}–{showingTo}
+            </span>{' '}
+            of <span className="text-slate-900 font-semibold">{filteredUsers.length}</span>{' '}
+            {nonGuestOnly ? 'non-guest ' : ''}
+            {filteredUsers.length === 1 ? 'user' : 'users'}
+            {totalPages > 1 && (
+              <>
+                {' '}
+                (Page <span className="text-slate-900 font-semibold">{safeCurrentPage}</span> of{' '}
+                <span className="text-slate-900 font-semibold">{totalPages}</span>)
+              </>
+            )}
           </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={meta.current_page <= 1 || isLoading}
-              onClick={() => fetchUsers(meta.current_page - 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-sm"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Previous</span>
-            </button>
-            <button
-              type="button"
-              disabled={meta.current_page >= meta.total_pages || isLoading}
-              onClick={() => fetchUsers(meta.current_page + 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-sm"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safeCurrentPage <= 1 || isLoading}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-sm cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Previous</span>
+              </button>
+              <button
+                type="button"
+                disabled={safeCurrentPage >= totalPages || isLoading}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-colors shadow-sm cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 

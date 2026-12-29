@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { useAuth } from '@/context/auth-context';
 import LoginScreen from '@/components/auth/LoginScreen';
@@ -23,6 +23,35 @@ export default function Home() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [openCreateSong, setOpenCreateSong] = useState(false);
   const [openCreateBanner, setOpenCreateBanner] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('church_admin_sidebar_collapsed');
+      if (saved === 'true') {
+        setIsSidebarCollapsed(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  const handleToggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('church_admin_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Loading state while restoring JWT session
   if (isLoading) {
@@ -73,7 +102,7 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-sky-50/70 via-slate-50 to-lime-50/20 text-slate-900 selection:bg-sky-500/20 selection:text-sky-900">
+    <div className="h-dvh overflow-hidden flex flex-col bg-gradient-to-br from-sky-50/70 via-slate-50 to-lime-50/20 text-slate-900 selection:bg-sky-500/20 selection:text-sky-900">
       {/* Top Navbar */}
       <Navbar
         onOpenSettings={() => setIsSettingsOpen(true)}
@@ -86,15 +115,20 @@ export default function Home() {
       />
 
       {/* Main Shell */}
-      <div className="flex-1 flex flex-col md:flex-row w-full max-w-[1600px] mx-auto">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row w-full overflow-hidden">
         {/* Desktop / Tablet Sidebar */}
         <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
+          isCollapsed={isSidebarCollapsed}
+          onToggleCollapse={handleToggleSidebar}
         />
 
         {/* Dynamic Content Page Area */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 min-w-0 max-w-full overflow-x-hidden pb-24 md:pb-8">
+        <main
+          ref={mainRef}
+          className="flex-1 min-w-0 min-h-0 h-full overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 pb-24 md:pb-8"
+        >
           {activeTab === 'dashboard' && (
             <DashboardOverview
               onNavigate={setActiveTab}
