@@ -31,6 +31,8 @@ import {
   X,
 } from 'lucide-react';
 
+const MAX_REPLY_LENGTH = 300;
+
 export default function PrayerRequestManager() {
   const { successToast, errorToast } = useToast();
 
@@ -132,10 +134,15 @@ export default function PrayerRequestManager() {
 
   const handleSaveReply = async () => {
     if (!detailItem) return;
+    const trimmed = replyDraft.trim();
+    if (trimmed.length > MAX_REPLY_LENGTH) {
+      errorToast(`Reply must be ${MAX_REPLY_LENGTH} characters or fewer.`);
+      return;
+    }
     const target = detailItem;
     setIsSavingReply(true);
     try {
-      const updated = await api.adminPrayerRequests.respond(target.id, replyDraft.trim());
+      const updated = await api.adminPrayerRequests.respond(target.id, trimmed);
       const patch = {
         admin_response: updated.admin_response ?? null,
         responded_at: updated.responded_at ?? null,
@@ -841,18 +848,40 @@ export default function PrayerRequestManager() {
 
               {/* Admin reply — shown to the member under their request in the app */}
               <div>
-                <span className="text-slate-500 font-bold flex items-center gap-1.5 mb-1">
-                  <MessageSquareReply className="w-4 h-4 text-emerald-600" />
-                  Reply to member:
-                </span>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-slate-500 font-bold flex items-center gap-1.5">
+                    <MessageSquareReply className="w-4 h-4 text-emerald-600" />
+                    Reply to member:
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono font-semibold ${
+                      replyDraft.length >= MAX_REPLY_LENGTH
+                        ? 'text-rose-600'
+                        : replyDraft.length >= MAX_REPLY_LENGTH - 30
+                        ? 'text-amber-600'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {replyDraft.length}/{MAX_REPLY_LENGTH}
+                  </span>
+                </div>
                 <textarea
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                   rows={3}
-                  maxLength={2000}
-                  placeholder="Write an answer or encouragement. The member sees it in the app."
-                  className="w-full p-3 rounded-2xl border border-slate-200 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 outline-none text-sm text-slate-800 resize-y"
+                  maxLength={MAX_REPLY_LENGTH}
+                  placeholder="Write an answer or encouragement (max 300 characters). The member sees it in the app."
+                  className={`w-full p-3 rounded-2xl border outline-none text-sm text-slate-800 resize-y ${
+                    replyDraft.length > MAX_REPLY_LENGTH
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-100'
+                      : 'border-slate-200 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100'
+                  }`}
                 />
+                {replyDraft.length > MAX_REPLY_LENGTH && (
+                  <p className="text-[11px] text-rose-600 mt-1">
+                    Reply exceeds the {MAX_REPLY_LENGTH}-character maximum. Please shorten it to save.
+                  </p>
+                )}
                 <div className="flex items-center justify-between mt-1.5">
                   <span className="text-[11px] text-slate-400">
                     {detailItem.responded_at
@@ -861,7 +890,11 @@ export default function PrayerRequestManager() {
                   </span>
                   <button
                     onClick={handleSaveReply}
-                    disabled={isSavingReply || replyDraft.trim() === (detailItem.admin_response || '')}
+                    disabled={
+                      isSavingReply ||
+                      replyDraft.length > MAX_REPLY_LENGTH ||
+                      replyDraft.trim() === (detailItem.admin_response || '')
+                    }
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors"
                   >
                     {isSavingReply && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
