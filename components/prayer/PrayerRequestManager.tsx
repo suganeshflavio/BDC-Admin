@@ -27,6 +27,7 @@ import {
   Info,
   AlertCircle,
   // MapPin,
+  MessageSquareReply,
   X,
 } from 'lucide-react';
 
@@ -56,6 +57,13 @@ export default function PrayerRequestManager() {
   const [deletingItem, setDeletingItem] = useState<PrayerRequest | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState<string>('');
+  const [isSavingReply, setIsSavingReply] = useState<boolean>(false);
+
+  // Start the reply box from the saved reply each time a request is opened.
+  useEffect(() => {
+    setReplyDraft(detailItem?.admin_response || '');
+  }, [detailItem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchPrayerRequests = useCallback(
     async (page = 1, status = statusFilter, deviceId = deviceIdFilter) => {
@@ -119,6 +127,27 @@ export default function PrayerRequestManager() {
       errorToast(msg);
     } finally {
       setIsUpdatingId(null);
+    }
+  };
+
+  const handleSaveReply = async () => {
+    if (!detailItem) return;
+    const target = detailItem;
+    setIsSavingReply(true);
+    try {
+      const updated = await api.adminPrayerRequests.respond(target.id, replyDraft.trim());
+      const patch = {
+        admin_response: updated.admin_response ?? null,
+        responded_at: updated.responded_at ?? null,
+      };
+      setRequests((prev) => prev.map((item) => (item.id === target.id ? { ...item, ...patch } : item)));
+      setDetailItem((prev) => (prev && prev.id === target.id ? { ...prev, ...patch } : prev));
+      successToast(patch.admin_response ? 'Reply sent. The member will see it in the app.' : 'Reply removed.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save reply';
+      errorToast(msg);
+    } finally {
+      setIsSavingReply(false);
     }
   };
 
@@ -716,7 +745,7 @@ export default function PrayerRequestManager() {
       {/* Detail Modal */}
       {detailItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-5 p-6 animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-100 space-y-5 p-6 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-sky-100 text-sky-700">
@@ -809,6 +838,37 @@ export default function PrayerRequestManager() {
                   </button>
                 </div>
               )}
+
+              {/* Admin reply — shown to the member under their request in the app */}
+              <div>
+                <span className="text-slate-500 font-bold flex items-center gap-1.5 mb-1">
+                  <MessageSquareReply className="w-4 h-4 text-emerald-600" />
+                  Reply to member:
+                </span>
+                <textarea
+                  value={replyDraft}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                  rows={3}
+                  maxLength={2000}
+                  placeholder="Write an answer or encouragement. The member sees it in the app."
+                  className="w-full p-3 rounded-2xl border border-slate-200 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 outline-none text-sm text-slate-800 resize-y"
+                />
+                <div className="flex items-center justify-between mt-1.5">
+                  <span className="text-[11px] text-slate-400">
+                    {detailItem.responded_at
+                      ? `Last replied ${new Date(detailItem.responded_at).toLocaleString()}`
+                      : 'No reply yet'}
+                  </span>
+                  <button
+                    onClick={handleSaveReply}
+                    disabled={isSavingReply || replyDraft.trim() === (detailItem.admin_response || '')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition-colors"
+                  >
+                    {isSavingReply && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{replyDraft.trim() || !detailItem.admin_response ? 'Send Reply' : 'Remove Reply'}</span>
+                  </button>
+                </div>
+              </div>
 
               {/* Technical identifiers */}
               {/* <div className="space-y-1.5 pt-2 border-t border-slate-100 text-[11px] text-slate-500 font-mono">

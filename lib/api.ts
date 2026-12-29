@@ -291,7 +291,11 @@ export const api = {
       }),
   },
   adminSongs: {
-    list: (page = 1) => request<SongsResponse>(`/admin/songs?page=${page}`),
+    list: (page = 1, q = '') => {
+      const params = new URLSearchParams({ page: String(page) });
+      if (q.trim()) params.set('q', q.trim());
+      return request<SongsResponse>(`/admin/songs?${params.toString()}`);
+    },
     get: (id: number) => request<Song>(`/admin/songs/${id}`),
     create: (song: SongInput) =>
       request<Song>('/admin/songs', {
@@ -509,6 +513,16 @@ export const api = {
         {
           method: 'PUT',
           body: JSON.stringify({ prayer_request: { status } }),
+        }
+      );
+      return 'prayer_request' in res && res.prayer_request ? res.prayer_request : (res as PrayerRequest);
+    },
+    respond: async (id: number, adminResponse: string): Promise<PrayerRequest> => {
+      const res = await request<{ prayer_request?: PrayerRequest } | PrayerRequest>(
+        `/admin/prayer_requests/${id}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ prayer_request: { admin_response: adminResponse } }),
         }
       );
       return 'prayer_request' in res && res.prayer_request ? res.prayer_request : (res as PrayerRequest);

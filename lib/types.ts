@@ -215,6 +215,7 @@ export interface FeedbackAnswer {
   id: number;
   feedback_question_id: number;
   answer_text: string;
+  submitted_name?: string | null;
   device_id: string;
   updated_at?: string;
   created_at?: string;
@@ -245,6 +246,8 @@ export interface PrayerRequest {
   device_id?: string;
   location?: string | null;
   created_at?: string;
+  admin_response?: string | null;
+  responded_at?: string | null;
   user_id?: number | null;
   user?: PrayerRequestUser | null;
 }

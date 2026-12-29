@@ -35,6 +35,9 @@ export default function SongManager({
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  // Search runs on the server (across every page, incl. song numbers), so
+  // wait for the admin to stop typing before querying.
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'draft'>('all');
 
   // Modals state
@@ -45,10 +48,10 @@ export default function SongManager({
   const [previewSong, setPreviewSong] = useState<Song | null>(null);
 
   const fetchSongs = useCallback(
-    async (page = 1) => {
+    async (page = 1, q = '') => {
       setIsLoading(true);
       try {
-        const res = await api.adminSongs.list(page);
+        const res = await api.adminSongs.list(page, q);
         setSongs(res.songs || []);
         if (res.meta) {
           setMeta(res.meta);
@@ -64,8 +67,16 @@ export default function SongManager({
   );
 
   useEffect(() => {
-    fetchSongs(currentPage);
-  }, [fetchSongs, currentPage]);
+    const handle = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+      setCurrentPage(1);
+    }, 350);
+    return () => clearTimeout(handle);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    fetchSongs(currentPage, debouncedQuery);
+  }, [fetchSongs, currentPage, debouncedQuery]);
 
   useEffect(() => {
     if (initialOpenCreate) {
@@ -118,21 +129,15 @@ export default function SongManager({
     }
   };
 
-  // Client-side query and tab filter
+  // The text search already ran on the server; only the status tab
+  // filters client-side.
   const filteredSongs = songs.filter((song) => {
-    const q = searchQuery.toLowerCase().trim();
-    const matchesQuery =
-      !q ||
-      song.title.toLowerCase().includes(q) ||
-      song.title_thanglish.toLowerCase().includes(q) ||
-      song.song_number.toString().includes(q);
-
     const matchesStatus =
       filterStatus === 'all' ||
       (filterStatus === 'published' && song.published) ||
       (filterStatus === 'draft' && !song.published);
 
-    return matchesQuery && matchesStatus;
+    return matchesStatus;
   });
 
   return (
@@ -158,7 +163,7 @@ export default function SongManager({
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
           <button
-            onClick={() => fetchSongs(currentPage)}
+            onClick={() => fetchSongs(currentPage, debouncedQuery)}
             disabled={isLoading}
             className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-sky-600 hover:bg-sky-50 transition-colors shadow-sm"
             title="Refresh list"
